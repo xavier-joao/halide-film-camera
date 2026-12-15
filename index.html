@@ -1,0 +1,182 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Halide film camera</title>
+<meta name="claude:search" content="A physics-based film camera and darkroom that runs on the phone: a live viewfinder with tap-to-meter, RAW and photo import, and development that simulates billions of silver halide crystals with tungsten, daylight and black-and-white stocks. It has a light table of saved frames, re-developing, a grain microscope, and JPEG and 32-bit TIFF export. Dark darkroom styling with a safelight-red accent, similar to CineStill-style analog camera apps.">
+<meta name="theme-color" content="#161a1d">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--bg:#161a1d;--panel:#1f2529;--line:#323a40;--ink:#ece6da;--dim:#a8a197;--red:#e5432f;--black:#0b0d0e}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Inter,system-ui,sans-serif;overflow-x:clip;padding-bottom:72px}
+h1,h2{font-family:Archivo,Inter,sans-serif;line-height:1.05;margin:0}
+button,select,input{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--red);outline-offset:2px}
+[hidden]{display:none!important}
+.wrap{max-width:1100px;margin:0 auto;padding:0 14px}
+.btn{min-height:44px;border-radius:8px;border:1px solid var(--line);background:var(--panel);cursor:pointer;font-weight:600;padding:0 14px;display:inline-grid;place-items:center;position:relative;overflow:hidden}
+.btn.pri{background:var(--red);border-color:var(--red);color:#fff}
+.btn input[type=file]{position:absolute;inset:0;opacity:0;cursor:pointer}
+select{min-height:44px;background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:0 10px;font-size:16px;width:100%}
+input[type=range]{accent-color:var(--red);width:100%;height:32px}
+label{display:grid;gap:2px;font-size:14px;color:var(--dim)}
+label b{color:var(--ink);font-weight:600}
+.row{display:flex;justify-content:space-between;gap:8px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+.top{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:12px 14px 10px}
+.top h1{font-size:28px}.top h1 span{color:var(--red)}
+.top small{color:var(--dim);font-size:13px}
+</style>
+<div class="wrap top"><h1>Halide<span>.</span></h1><small id="where"></small></div>
+
+<!-- CAMERA -->
+<style>
+.vf{position:relative;background:var(--black);border:1px solid var(--line);border-radius:10px;overflow:hidden;aspect-ratio:3/4;max-height:68vh;margin:0 auto;touch-action:none;user-select:none;-webkit-user-select:none}
+@media(min-width:700px){.vf{aspect-ratio:4/3}}
+.vf canvas{width:100%;height:100%;object-fit:cover;display:block}
+.vf .badge{position:absolute;top:10px;left:10px;background:rgba(11,13,14,.75);border-radius:6px;padding:3px 9px;font-size:13px}
+.vf .badge.lock{background:var(--red);color:#fff}
+.vf .ring{position:absolute;width:64px;height:64px;margin:-32px 0 0 -32px;border:2px solid #ffd04a;border-radius:50%;pointer-events:none}
+.vf .off{position:absolute;inset:0;display:grid;place-content:center;gap:12px;text-align:center;padding:20px;color:var(--dim);font-size:15px}
+.shoot{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:12px;padding:14px 0 6px}
+.shutter{width:76px;height:76px;border-radius:50%;border:4px solid var(--ink);background:var(--red);cursor:pointer;position:relative;overflow:hidden}
+.shutter:active{transform:scale(.94)}
+.shutter input{position:absolute;inset:0;opacity:0;cursor:pointer}
+.last{justify-self:end;width:56px;height:56px;border-radius:8px;border:1px solid var(--line);background:var(--panel) center/cover;cursor:pointer}
+.camset{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px;padding:6px 0 10px}
+.camset .ev{grid-column:1/-1}
+.hint{font-size:13px;color:var(--dim);margin:0 0 8px}
+</style>
+<section id="vCam" class="wrap">
+  <div class="vf" id="vf">
+    <canvas id="vfc" aria-label="Live film viewfinder. Tap to meter, hold to lock exposure."></canvas>
+    <span class="badge" id="meterBadge">Average</span>
+    <span class="ring" id="ring" hidden></span>
+    <div class="off" id="camOff">
+      <span id="camMsg">Starting camera…</span>
+      <label class="btn pri">Open camera<input type="file" id="snap" accept="image/*" capture="environment"></label>
+    </div>
+  </div>
+  <div class="shoot">
+    <label class="btn">Import<input type="file" id="imp" accept="image/*,.dng,.DNG,.cr2,.cr3,.nef,.arw,.raf,.orf,.rw2,.pef,.srw" multiple></label>
+    <button class="shutter" id="shutter" aria-label="Take photo"></button>
+    <button class="last" id="last" aria-label="Open light table"></button>
+  </div>
+  <div class="camset">
+    <label>Film <select id="cStock"></select></label>
+    <label>Light <select id="cLight"><option value="day">Daylight</option><option value="tung">Tungsten</option></select></label>
+    <label class="ev"><span class="row">Exposure <b id="cEvV">0.0 EV</b></span><input type="range" id="cEv" min="-3" max="3" step="0.333" value="0"></label>
+  </div>
+  <p class="hint">Tap the viewfinder to meter that spot, hold to lock exposure, tap the badge to go back to average metering.</p>
+</section>
+
+<!-- DARKROOM -->
+<style>
+.dk{display:grid;gap:14px;grid-template-columns:minmax(0,1fr);padding-bottom:10px}
+@media(min-width:900px){.dk{grid-template-columns:minmax(0,1fr) 320px}}
+.frame{position:relative;background:var(--black);border:1px solid var(--line);border-radius:10px;overflow:hidden;line-height:0}
+.frame canvas{display:block;width:100%;height:auto}
+#dSrc{position:absolute;inset:0;width:100%;height:100%;opacity:0;pointer-events:none}
+.frame.cmp #dSrc{opacity:1}
+.frame .badge{position:absolute;left:10px;top:10px;background:rgba(11,13,14,.78);padding:3px 9px;border-radius:6px;font-size:13px;line-height:1.5;color:var(--dim)}
+#mark{position:absolute;width:26px;height:26px;margin:-13px 0 0 -13px;border:2px solid var(--red);border-radius:50%;pointer-events:none}
+.busy{position:absolute;inset:0;display:grid;place-items:center;background:rgba(11,13,14,.75);font-size:15px;line-height:1.5}
+.stats{display:flex;flex-wrap:wrap;gap:2px 16px;font-size:13px;color:var(--dim);padding:8px 2px 0}
+.stats b{color:var(--ink);font-weight:600}
+.ctl{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:14px;display:grid;gap:12px;align-content:start}
+.chk{display:flex!important;align-items:center;gap:10px;min-height:44px;cursor:pointer}
+.chk input{width:22px;height:22px;accent-color:var(--red)}
+.g2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.g2 .full{grid-column:1/-1}
+.bar{display:flex;align-items:center;gap:8px;padding:0 0 10px}
+.bar h2{font-size:20px;flex:1}
+#saveBox{display:grid;gap:8px;font-size:14px;color:var(--dim)}
+#saveBox img{width:100%;border-radius:6px}
+.micro{display:grid;gap:14px;grid-template-columns:minmax(0,1fr);align-items:start;margin-top:18px}
+@media(min-width:700px){.micro{grid-template-columns:minmax(0,360px) minmax(0,1fr)}}
+.micro canvas{width:100%;aspect-ratio:1;display:block;border-radius:50%;border:6px solid var(--black);box-shadow:0 0 0 1px var(--line)}
+.micro p{color:var(--dim);margin:6px 0 10px;font-size:15px;max-width:58ch}
+</style>
+<section id="vDark" class="wrap" hidden>
+  <div class="bar"><button class="btn" id="dBack">‹ Back</button><h2 id="dTitle">Darkroom</h2></div>
+  <div class="dk">
+    <div>
+      <div class="frame" id="dFrame">
+        <canvas id="dOut" aria-label="Developed photograph. Tap to move the grain microscope."></canvas>
+        <canvas id="dSrc" aria-hidden="true"></canvas>
+        <span id="mark"></span>
+        <span class="badge" id="dTag"></span>
+        <div class="busy" id="dBusy" hidden>Developing…</div>
+      </div>
+      <div class="stats" id="dStats"></div>
+    </div>
+    <aside class="ctl" aria-label="Darkroom controls">
+      <label>Film stock <select id="dStock"></select></label>
+      <label>Scene lighting <select id="dLight"><option value="day">Daylight</option><option value="tung">Tungsten bulbs</option></select></label>
+      <label><span class="row">Exposure <b id="dEvV"></b></span><input type="range" id="dEv" min="-3" max="3" step="0.333"></label>
+      <label><span class="row">Crystals per frame <b id="dCntV"></b></span><input type="range" id="dCnt" min="8.5" max="10.5" step="0.01"></label>
+      <label class="chk"><input type="checkbox" id="dAh"> Anti-halation backing (remjet)</label>
+      <label><span class="row">Scan brightness <b id="dSbV"></b></span><input type="range" id="dSb" min="-1" max="1" step="0.05"></label>
+      <label><span class="row">Scan contrast <b id="dScV"></b></span><input type="range" id="dSc" min="0.6" max="1.6" step="0.05"></label>
+      <label>Scan resolution <select id="dRes"><option value="1600">1600 px</option><option value="2400">2400 px</option><option value="3200">3200 px</option><option value="4800">4800 px</option></select></label>
+      <div class="g2">
+        <button class="btn" id="dReexp">Re-expose</button>
+        <button class="btn" id="dCmp">Hold: original</button>
+        <button class="btn pri" id="dJpg">Save JPEG</button>
+        <button class="btn" id="dTif">TIFF 32-bit</button>
+        <button class="btn" id="dShare" hidden>Share</button>
+        <button class="btn" id="dCopy">New copy</button>
+        <button class="btn full" id="dDel">Delete frame</button>
+      </div>
+      <div id="saveBox" hidden><span id="saveMsg">Long-press (or right-click) the image to save it.</span><img id="saveImg" alt="Developed photo to save"></div>
+    </aside>
+  </div>
+  <div class="micro">
+    <canvas id="mic" aria-label="Simulated crystals of the negative under magnification"></canvas>
+    <div>
+      <h2>Grain microscope</h2>
+      <p>This view simulates every crystal in a 30 µm patch of the negative, one at a time. Tap the photo to move the patch, then compare highlights with shadows.</p>
+      <div class="stats" id="mStats"></div>
+    </div>
+  </div>
+</section>
+
+<!-- LIGHT TABLE -->
+<style>
+.lt h2{font-size:24px;margin:4px 0 12px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
+.tile{background:var(--panel);border:1px solid var(--line);border-radius:8px;overflow:hidden;cursor:pointer;padding:0;text-align:left}
+.tile img{display:block;width:100%;aspect-ratio:1;object-fit:cover;background:var(--black)}
+.tile span{display:block;padding:6px 8px;font-size:13px;color:var(--dim)}
+.tile b{color:var(--ink);font-weight:600;display:block}
+.empty{color:var(--dim);padding:30px 0}
+</style>
+<section id="vTable" class="wrap lt" hidden>
+  <h2>Light table</h2>
+  <div class="grid" id="grid"></div>
+  <p class="empty" id="empty">No frames yet. Shoot or import one.</p>
+</section>
+
+<style>
+nav{position:fixed;left:0;right:0;bottom:0;background:rgba(22,26,29,.96);border-top:1px solid var(--line);display:grid;grid-template-columns:1fr 1fr;padding:6px 8px calc(6px + env(safe-area-inset-bottom))}
+nav button{min-height:48px;background:none;border:0;color:var(--dim);font-weight:600;cursor:pointer;border-radius:8px}
+nav button[aria-current=page]{color:var(--ink);background:var(--panel)}
+.toast{position:fixed;left:50%;bottom:84px;transform:translateX(-50%);background:var(--panel);border:1px solid var(--line);padding:8px 14px;border-radius:8px;font-size:14px;max-width:90vw}
+</style>
+<nav><button id="nCam" aria-current="page">Camera</button><button id="nTable">Light table</button></nav>
+<div class="toast" id="toast" hidden></div>
+
+<script type="module" src="js/app.js"></script>
+</body>
+</html>
