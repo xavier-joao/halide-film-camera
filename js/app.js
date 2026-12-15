@@ -1,4 +1,4 @@
-import {Engine,STOCKS,toLin,enc,resample,logAverage,buildHalo,gblur,tiff32} from './engine.js';
+import {Engine,STOCKS,toLin,enc,resample,logAverage,meterExpo,buildHalo,gblur,tiff32} from './engine.js';
 import {microscope} from './micro.js';
 const $=id=>document.getElementById(id);
 const inFrame=window.self!==window.top;
@@ -57,8 +57,8 @@ function loop(){
   if(!cam.lock){let L;
     if(cam.spot){const cx=cam.spot[0]*mw,cy=cam.spot[1]*mh,r=Math.max(2,mw*.05);let s=0,n=0;
       for(let y=Math.max(0,cy-r|0);y<Math.min(mh,cy+r);y++)for(let x=Math.max(0,cx-r|0);x<Math.min(mw,cx+r);x++){const i=(y*mw+x)*3;s+=Math.log(.2126*lin[i]+.7152*lin[i+1]+.0722*lin[i+2]+1e-4);n++}
-      L=Math.exp(s/Math.max(1,n))}else L=logAverage(lin,1);
-    cam.target=Math.max(.05,Math.min(40,.18/L));cam.expo+=(cam.target-cam.expo)*.2}
+      L=Math.exp(s/Math.max(1,n));cam.target=Math.max(.05,Math.min(40,.18/L))}else cam.target=1; // average: trust the phone's own exposure
+   cam.expo+=(cam.target-cam.expo)*.2}
   const sig=0.22*Math.max(mw,mh)/36,hres=new Float32Array(lin.length);
   for(let k=0;k<3;k++){const a=new Float32Array(mw*mh);for(let i=0;i<a.length;i++)a[i]=lin[i*3+k];
     const b1=gblur(a,mw,mh,sig),b2=gblur(a,mw,mh,sig*3);for(let i=0;i<a.length;i++)hres[i*3+k]=.65*b1[i]+.35*b2[i]}
@@ -118,7 +118,7 @@ async function openFrame(f){
 }
 function prepare(){
   const f=dk.f,r=resample(dk.raw.data,dk.raw.w,dk.raw.h,dk.raw.stride,dk.raw.scale,f.cfg.res);
-  if(f.expo==null){f.expo=Math.max(.05,Math.min(40,.18/logAverage(r.lin)));put(f)}
+  if(f.expo==null){f.expo=f.kind==='raw'?meterExpo(r.lin):1;put(f)}
   const halo=buildHalo(r.lin,r.w,r.h);dk.src={lin:r.lin,W:r.w,H:r.h,halo,expo:f.expo};
   dOut.width=r.w;dOut.height=r.h;
   const sc=$('dSrc');sc.width=r.w;sc.height=r.h;const sx=sc.getContext('2d'),id=sx.createImageData(r.w,r.h);

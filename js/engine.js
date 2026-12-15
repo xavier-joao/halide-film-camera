@@ -108,6 +108,10 @@ export function resample(data,iw,ih,stride,scale,maxSide){
   for(let i=0;i<w*h;i++){const c=cnt[i]||1;acc[i*3]/=c;acc[i*3+1]/=c;acc[i*3+2]/=c}
   return {lin:acc,w,h};
 }
+// meter like a camera's matrix mode: grey at 18%, but never push the brightest 2% past white
+export function meterExpo(L){const lum=[];for(let i=0;i<L.length;i+=3*5)lum.push(.2126*L[i]+.7152*L[i+1]+.0722*L[i+2]);
+  lum.sort((a,b)=>a-b);const p98=lum[Math.floor(lum.length*.98)]||1;
+  return Math.max(.05,Math.min(40,.18/logAverage(L),1.5/Math.max(p98,1e-4)));}
 export function logAverage(L,step=7){let s=0,n=0;for(let i=0;i<L.length;i+=3*step){s+=Math.log(.2126*L[i]+.7152*L[i+1]+.0722*L[i+2]+1e-4);n++}return Math.exp(s/n)}
 // halation PSF from light reflected off the film base: ~0.22 mm core + 3× tail
 export function buildHalo(lin,W,H,target=480){
