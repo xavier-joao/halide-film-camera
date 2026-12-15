@@ -59,6 +59,10 @@ WebGL2. Exporting a 32-bit TIFF also requires `EXT_color_buffer_float`.
 - Dye cloud diffusion and inter-layer chemical effects (DIR couplers) are not modeled.
 - The crystal model treats crystals as independent and does not account for spatial clustering in the emulsion.
 
+## License
+
+MIT, see [LICENSE](LICENSE). This does not cover the files in `raw/`.
+
 ## Third-party
 
 RAW decoding uses [LibRaw](https://www.libraw.org/) through [libraw-wasm](https://www.npmjs.com/package/libraw-wasm), which is distributed under its own license.
